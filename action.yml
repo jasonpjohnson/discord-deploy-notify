@@ -1,0 +1,80 @@
+name: 'Discord Deploy Notify'
+description: 'Send deployment success/failure notifications to Discord via webhook'
+author: 'jasonpjohnson'
+
+branding:
+  icon: 'bell'
+  color: 'purple'
+
+inputs:
+  webhook-url:
+    description: 'Discord webhook URL'
+    required: true
+  status:
+    description: 'Job status - pass ${{ job.status }}'
+    required: true
+  title:
+    description: 'Custom title for the notification (optional)'
+    required: false
+  description:
+    description: 'Custom description for the notification (optional)'
+    required: false
+  color-success:
+    description: 'Embed color for success (decimal)'
+    required: false
+    default: '3066993'
+  color-failure:
+    description: 'Embed color for failure (decimal)'
+    required: false
+    default: '15158332'
+  color-cancelled:
+    description: 'Embed color for cancelled (decimal)'
+    required: false
+    default: '16776960'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Send Discord notification
+      shell: bash
+      run: |
+        if [ "${{ inputs.status }}" = "success" ]; then
+          EMOJI="✅"
+          DEFAULT_TITLE="Deployment Successful"
+          COLOR="${{ inputs.color-success }}"
+        elif [ "${{ inputs.status }}" = "cancelled" ]; then
+          EMOJI="⚠️"
+          DEFAULT_TITLE="Deployment Cancelled"
+          COLOR="${{ inputs.color-cancelled }}"
+        else
+          EMOJI="❌"
+          DEFAULT_TITLE="Deployment Failed"
+          COLOR="${{ inputs.color-failure }}"
+        fi
+
+        TITLE="${{ inputs.title }}"
+        TITLE="${TITLE:-$DEFAULT_TITLE}"
+
+        REPO_NAME="${{ github.repository }}"
+        DESC="${{ inputs.description }}"
+        DESC="${DESC:-${REPO_NAME##*/} deployment ${inputs.status}}"
+
+        # Build fields JSON
+        FIELDS='[
+          {"name": "Repository", "value": "[`'"${REPO_NAME}"'`]('"${{ github.server_url }}/${{ github.repository }}"')", "inline": true},
+          {"name": "Branch", "value": "`${{ github.ref_name }}`", "inline": true},
+          {"name": "Triggered by", "value": "${{ github.actor }}", "inline": true},
+          {"name": "Commit", "value": "[`'"$(echo '${{ github.sha }}' | cut -c1-7)"'`]('"${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"')", "inline": true},
+          {"name": "Workflow", "value": "[`${{ github.workflow }}`]('"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"')", "inline": true}
+        ]'
+
+        # Send to Discord
+        curl -sf -X POST "${{ inputs.webhook-url }}" \
+          -H "Content-Type: application/json" \
+          -d "$(jq -n \
+            --arg title "${EMOJI} ${TITLE}" \
+            --arg desc "${DESC}" \
+            --argjson color "${COLOR}" \
+            --argjson fields "${FIELDS}" \
+            '{embeds: [{title: $title, description: $desc, color: $color, fields: $fields, timestamp: (now | todate)}]}'
+          )"
