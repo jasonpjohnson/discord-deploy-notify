@@ -11,7 +11,7 @@ inputs:
     description: 'Discord webhook URL'
     required: true
   status:
-    description: 'Job status - pass ${{ job.status }}'
+    description: 'Job status - pass job.status from the calling workflow (the literal expression with the dollar braces)'
     required: true
   title:
     description: 'Custom title for the notification (optional)'
